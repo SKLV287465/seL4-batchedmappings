@@ -231,6 +231,7 @@ typedef struct seL4_ARM_BatchedMapping_ {
     seL4_Word vaddr;
 } seL4_ARM_BatchedMapping;
 
+// the return should contain the error message (if any) and maybe index 0 of the message can contain index?
 LIBSEL4_INLINE_FUNC seL4_Error seL4_ARM_VSpace_Map_Batched(seL4_ARM_VSpace _service,
                                                            seL4_Word count,
                                                            const seL4_ARM_BatchedMapping *mappings,

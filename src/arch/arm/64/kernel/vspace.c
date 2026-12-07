@@ -1269,12 +1269,14 @@ static exception_t performVSpaceBatchedMap(vspace_root_t *vspaceRoot, asid_t asi
         
         lookupSlot_raw_ret_t lu_ret = lookupSlot(NODE_STATE(ksCurThread), frameCptr);
         if (unlikely(lu_ret.status != EXCEPTION_NONE)) {
-            return EXCEPTION_SYSCALL_ERROR;
+            userError("VSpace MapBatched: Frame cap lookup failed!.")
+            return seL4_FailedLookup;
         }
         cte_t *frameSlot = lu_ret.slot;
         cap_t frameCap = frameSlot->cap;
         if (unlikely(cap_get_capType(frameCap) != cap_frame_cap)) {
-            return EXCEPTION_SYSCALL_ERROR;
+            userError("VSpace MapBatched: Cap is not a frame cap.")
+            return seL4_InvalidCapability;
         }
 
         vm_page_size_t frameSize = cap_frame_cap_get_capFSize(frameCap);
@@ -1285,10 +1287,12 @@ static exception_t performVSpaceBatchedMap(vspace_root_t *vspaceRoot, asid_t asi
         lookupPTSlot_ret_t pt_ret = lookupPTSlot(vspaceRoot, vaddr);
         if (frame_asid != asidInvalid) {
             if (unlikely(frame_asid != asid)) {
-                return EXCEPTION_SYSCALL_ERROR;
+                userError("VSpace MapBatched: Frame's ASID does not match VSpace ASID.")
+                return seL4_IllegalOperation;
             }
             if (unlikely(cap_frame_cap_get_capFMappedAddress(frameCap) != vaddr)) {
-                return EXCEPTION_SYSCALL_ERROR;
+                userError("VSpace MapBatched: Frame cap already mapped at different vaddr.")
+                return seL4_IllegalOperation;
             }
         } else if (unlikely(vaddr + BIT(pageBitsForSize(frameSize)) - 1 > USER_TOP)) {
             current_lookup_fault = lookup_fault_missing_capability_new(pt_ret.ptBitsLeft);
