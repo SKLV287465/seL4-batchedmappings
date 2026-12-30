@@ -1667,18 +1667,18 @@ static exception_t decodeARMVSpaceRootInvocation(word_t invLabel, word_t length,
 
         if (unlikely(length < header)) {
             userError("VSpace Batched: Truncated message.");
-            return batchedVSpaceReply(seL4_TruncatedMessage, 0, call);
+            return batchedVSpaceError(seL4_TruncatedMessage, 0);
         }
 
         if (unlikely(!isValidNativeRoot(cap))) {
             userError("VSpace Batched: Invalid VSpace root.");
-            return batchedVSpaceReply(seL4_InvalidCapability, 0, call);
+            return batchedVSpaceError(seL4_InvalidCapability, 0);
         }
 
         count = getSyscallArg(0, buffer);
         if (unlikely(count > (length - header) / entry_size)) {
             userError("VSpace Batched: Message does not carry %lu entries.", count);
-            return batchedVSpaceReply(seL4_TruncatedMessage, 0, call);
+            return batchedVSpaceError(seL4_TruncatedMessage, 0);
         }
 
         vspaceRoot = VSPACE_PTR(cap_vspace_cap_get_capVSBasePtr(cap));
@@ -1687,12 +1687,12 @@ static exception_t decodeARMVSpaceRootInvocation(word_t invLabel, word_t length,
         find_ret = findVSpaceForASID(asid);
         if (unlikely(find_ret.status != EXCEPTION_NONE)) {
             userError("VSpace Batched: No VSpace for ASID.");
-            return batchedVSpaceReply(seL4_FailedLookup, 0, call);
+            return batchedVSpaceError(seL4_FailedLookup, 0);
         }
 
         if (unlikely(find_ret.vspace_root != vspaceRoot)) {
             userError("VSpace Batched: ASID does not map the given VSpace root.");
-            return batchedVSpaceReply(seL4_InvalidCapability, 0, call);
+            return batchedVSpaceError(seL4_InvalidCapability, 0);
         }
 
         if (invLabel == ARMVSpaceMapBatched) {
@@ -2002,7 +2002,7 @@ exception_t decodeARMMMUInvocation(word_t invLabel, word_t length, cptr_t cptr,
 {
     switch (cap_get_capType(cap)) {
     case cap_vspace_cap:
-        return decodeARMVSpaceRootInvocation(invLabel, length, cte, cap, call, buffer);
+        return decodeARMVSpaceRootInvocation(invLabel, length, cte, cap, buffer);
     case cap_page_table_cap:
         return decodeARMPageTableInvocation(invLabel, length, cte, cap, buffer);
 

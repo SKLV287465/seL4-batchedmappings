@@ -263,6 +263,7 @@ LIBSEL4_INLINE_FUNC seL4_Error seL4_ARM_VSpace_Map_Batched(seL4_ARM_VSpace _serv
 /**
  * Currently these return a bit-packed error. The 8 least significant bits contain error message
  * and next 8 least significant bits contain index of fault 0 indexed.
+ * TODO: cannot bit-pack, need to put result into mr instead...
  */
 LIBSEL4_INLINE_FUNC seL4_Error seL4_ARM_VSpace_Unmap_Batched(seL4_ARM_VSpace _service,
         seL4_Word count,
@@ -271,9 +272,7 @@ LIBSEL4_INLINE_FUNC seL4_Error seL4_ARM_VSpace_Unmap_Batched(seL4_ARM_VSpace _se
     seL4_Error result;
 
     if (count > seL4_MaxBatchedUnmap) {
-        result.error = seL4_RangeError;
-        result.index = 0;
-        return result;
+        return seL4_RangeError;
     }
 
     seL4_SetMR(0, count);
