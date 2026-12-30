@@ -1255,8 +1255,14 @@ static inline bool_t CONST checkVPAlignment(vm_page_size_t sz, word_t w)
 {
     return (w & MASK(pageBitsForSize(sz))) == 0;
 }
-// TODO: this should not be a catastrophic error...
-// TODO: figure out how to do error checking, for now I will just assume Intermediate structures exist.
+
+// whenever there is an error, I bitpack index..error in return.
+static exception_t batchedVSpaceError(syscall_error_type_t error, word_t index)
+{
+    current_syscall_error.type = (index << 8) | error;
+    return EXCEPTION_SYSCALL_ERROR;
+}
+
 static exception_t performVSpaceBatchedMap(vspace_root_t *vspaceRoot, asid_t asid,
                                                   seL4_CapRights_t rights,
                                                   vm_attributes_t attributes, word_t count, word_t *buffer) 
@@ -1269,12 +1275,12 @@ static exception_t performVSpaceBatchedMap(vspace_root_t *vspaceRoot, asid_t asi
         
         lookupSlot_raw_ret_t lu_ret = lookupSlot(NODE_STATE(ksCurThread), frameCptr);
         if (unlikely(lu_ret.status != EXCEPTION_NONE)) {
-            return EXCEPTION_SYSCALL_ERROR;
+            return batchedVSpaceError(seL4_FailedLookup, i);
         }
         cte_t *frameSlot = lu_ret.slot;
         cap_t frameCap = frameSlot->cap;
         if (unlikely(cap_get_capType(frameCap) != cap_frame_cap)) {
-            return EXCEPTION_SYSCALL_ERROR;
+            return batchedVSpaceError(seL4_InvalidCapability, i);
         }
 
         vm_page_size_t frameSize = cap_frame_cap_get_capFSize(frameCap);
@@ -1285,24 +1291,24 @@ static exception_t performVSpaceBatchedMap(vspace_root_t *vspaceRoot, asid_t asi
         lookupPTSlot_ret_t pt_ret = lookupPTSlot(vspaceRoot, vaddr);
         if (frame_asid != asidInvalid) {
             if (unlikely(frame_asid != asid)) {
-                return EXCEPTION_SYSCALL_ERROR;
+                return batchedVSpaceError(seL4_InvalidCapability, i);
             }
             if (unlikely(cap_frame_cap_get_capFMappedAddress(frameCap) != vaddr)) {
-                return EXCEPTION_SYSCALL_ERROR;
+                return batchedVSpaceError(seL4_InvalidArgument, i);
             }
         } else if (unlikely(vaddr + BIT(pageBitsForSize(frameSize)) - 1 > USER_TOP)) {
             current_lookup_fault = lookup_fault_missing_capability_new(pt_ret.ptBitsLeft);
-            current_syscall_error.type = seL4_FailedLookup;
+            current_syscall_error.type = (i << 8) | seL4_FailedLookup;
             current_syscall_error.failedLookupWasSource = false;
             return EXCEPTION_SYSCALL_ERROR;
         }
         if (unlikely(!checkVPAlignment(frameSize, vaddr))) {
-            return EXCEPTION_SYSCALL_ERROR;
+            return batchedVSpaceError(seL4_AlignmentError, i);
         }
 
         
         if (unlikely(pt_ret.ptBitsLeft != pageBitsForSize(frameSize))) {
-            return EXCEPTION_SYSCALL_ERROR;
+            return batchedVSpaceError(seL4_FailedLookup, i);
         }
 
         frameCap = cap_frame_cap_set_capFMappedASID(frameCap, asid);
@@ -1330,7 +1336,6 @@ static exception_t performVSpaceBatchedMap(vspace_root_t *vspaceRoot, asid_t asi
     return EXCEPTION_NONE;
 }
 
-// problem: ctslot should be multiple of them...
 static exception_t performVSpaceBatchedUnmap(asid_t asid, word_t count, word_t *buffer) 
 {
     word_t offset = 1;
@@ -1338,18 +1343,18 @@ static exception_t performVSpaceBatchedUnmap(asid_t asid, word_t count, word_t *
         cptr_t frameCptr = getSyscallArg(offset + i, buffer);
         lookupSlot_raw_ret_t lu_ret = lookupSlot(NODE_STATE(ksCurThread), frameCptr);
         if (unlikely(lu_ret.status != EXCEPTION_NONE)) {
-            return EXCEPTION_SYSCALL_ERROR;
+            return batchedVSpaceError(seL4_FailedLookup, i);
         }
 
         cte_t *frameSlot = lu_ret.slot;
         cap_t frameCap = frameSlot->cap;
         if (unlikely(cap_get_capType(frameCap) != cap_frame_cap)) {
-            return EXCEPTION_SYSCALL_ERROR;
+            return batchedVSpaceError(seL4_InvalidCapability, i);
         }
 
         asid_t frame_asid = cap_frame_cap_get_capFMappedASID(frameCap);
         if (unlikely(frame_asid != asidInvalid && frame_asid != asid)) {
-            return EXCEPTION_SYSCALL_ERROR;
+            return batchedVSpaceError(seL4_InvalidCapability, i);
         }
 
         // do the unmapping
@@ -1535,7 +1540,6 @@ static exception_t decodeARMVSpaceRootInvocation(word_t invLabel, word_t length,
     pte_t pte;
     word_t entry_size;
     word_t header;
-    exception_t result;
     word_t count;
     seL4_CapRights_t rights;
     vm_attributes_t attributes;
@@ -1648,52 +1652,48 @@ static exception_t decodeARMVSpaceRootInvocation(word_t invLabel, word_t length,
     
     case ARMVSpaceMapBatched:
     case ARMVSpaceUnmapBatched:
-        // TODO: do some exception handling.
-        // TODO: do error message i.e. current_syscall_error.type = seL4_IllegalOperation;
-        entry_size = 1;
-        header = 1;
-        if (invLabel == ARMVSpaceMapBatched) {
-            entry_size = 2;
-            header = 3;
-        }
+        entry_size = (invLabel == ARMVSpaceMapBatched) ? 2 : 1;
+        header = (invLabel == ARMVSpaceMapBatched) ? 3 : 1;
 
         if (unlikely(length < header)) {
-            return EXCEPTION_SYSCALL_ERROR;
+            userError("VSpace Batched: Truncated message.");
+            return batchedVSpaceReply(seL4_TruncatedMessage, 0, call);
         }
+
         if (unlikely(!isValidNativeRoot(cap))) {
-            return EXCEPTION_SYSCALL_ERROR;
+            userError("VSpace Batched: Invalid VSpace root.");
+            return batchedVSpaceReply(seL4_InvalidCapability, 0, call);
         }
 
         count = getSyscallArg(0, buffer);
         if (unlikely(count > (length - header) / entry_size)) {
-            return EXCEPTION_SYSCALL_ERROR;
+            userError("VSpace Batched: Message does not carry %lu entries.", count);
+            return batchedVSpaceReply(seL4_TruncatedMessage, 0, call);
         }
-        
-        
+
         vspaceRoot = VSPACE_PTR(cap_vspace_cap_get_capVSBasePtr(cap));
         asid = cap_vspace_cap_get_capVSMappedASID(cap);
+
         find_ret = findVSpaceForASID(asid);
         if (unlikely(find_ret.status != EXCEPTION_NONE)) {
-            return EXCEPTION_SYSCALL_ERROR;
+            userError("VSpace Batched: No VSpace for ASID.");
+            return batchedVSpaceReply(seL4_FailedLookup, 0, call);
         }
+
         if (unlikely(find_ret.vspace_root != vspaceRoot)) {
-            return EXCEPTION_SYSCALL_ERROR;
+            userError("VSpace Batched: ASID does not map the given VSpace root.");
+            return batchedVSpaceReply(seL4_InvalidCapability, 0, call);
         }
-        
-        
 
         if (invLabel == ARMVSpaceMapBatched) {
             rights = rightsFromWord(getSyscallArg(1, buffer));
             attributes = vmAttributesFromWord(getSyscallArg(2, buffer));
-            result = performVSpaceBatchedMap(vspaceRoot, asid, rights, attributes, count, buffer);
-        } else{
-            result = performVSpaceBatchedUnmap(asid, count, buffer);
+            return performVSpaceBatchedMap(vspaceRoot, asid, rights, attributes, count,
+                                        buffer);
         }
 
-        // need to handle errrors.
-        setThreadState(NODE_STATE(ksCurThread), ThreadState_Restart);
-        return result;
-    
+        return performVSpaceBatchedUnmap(asid, count, buffer);
+
     default:
         current_syscall_error.type = seL4_IllegalOperation;
         return EXCEPTION_SYSCALL_ERROR;
@@ -1992,7 +1992,7 @@ exception_t decodeARMMMUInvocation(word_t invLabel, word_t length, cptr_t cptr,
 {
     switch (cap_get_capType(cap)) {
     case cap_vspace_cap:
-        return decodeARMVSpaceRootInvocation(invLabel, length, cte, cap, buffer);
+        return decodeARMVSpaceRootInvocation(invLabel, length, cte, cap, call, buffer);
     case cap_page_table_cap:
         return decodeARMPageTableInvocation(invLabel, length, cte, cap, buffer);
 
