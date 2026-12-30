@@ -1275,11 +1275,13 @@ static exception_t performVSpaceBatchedMap(vspace_root_t *vspaceRoot, asid_t asi
         
         lookupSlot_raw_ret_t lu_ret = lookupSlot(NODE_STATE(ksCurThread), frameCptr);
         if (unlikely(lu_ret.status != EXCEPTION_NONE)) {
+            userError("VSpace MapBatched: Frame cap lookup failed!.")
             return batchedVSpaceError(seL4_FailedLookup, i);
         }
         cte_t *frameSlot = lu_ret.slot;
         cap_t frameCap = frameSlot->cap;
         if (unlikely(cap_get_capType(frameCap) != cap_frame_cap)) {
+            userError("VSpace MapBatched: Cap is not a frame cap.")
             return batchedVSpaceError(seL4_InvalidCapability, i);
         }
 
@@ -1294,6 +1296,7 @@ static exception_t performVSpaceBatchedMap(vspace_root_t *vspaceRoot, asid_t asi
                 return batchedVSpaceError(seL4_InvalidCapability, i);
             }
             if (unlikely(cap_frame_cap_get_capFMappedAddress(frameCap) != vaddr)) {
+                userError("VSpace MapBatched: Frame's ASID does not match VSpace ASID.")
                 return batchedVSpaceError(seL4_InvalidArgument, i);
             }
         } else if (unlikely(vaddr + BIT(pageBitsForSize(frameSize)) - 1 > USER_TOP)) {
