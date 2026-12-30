@@ -1275,13 +1275,13 @@ static exception_t performVSpaceBatchedMap(vspace_root_t *vspaceRoot, asid_t asi
         
         lookupSlot_raw_ret_t lu_ret = lookupSlot(NODE_STATE(ksCurThread), frameCptr);
         if (unlikely(lu_ret.status != EXCEPTION_NONE)) {
-            userError("VSpace MapBatched: Frame cap lookup failed!.")
+            userError("VSpace MapBatched: Frame cap lookup failed.");
             return batchedVSpaceError(seL4_FailedLookup, i);
         }
         cte_t *frameSlot = lu_ret.slot;
         cap_t frameCap = frameSlot->cap;
         if (unlikely(cap_get_capType(frameCap) != cap_frame_cap)) {
-            userError("VSpace MapBatched: Cap is not a frame cap.")
+            userError("VSpace MapBatched: Cap is not a frame cap.");
             return batchedVSpaceError(seL4_InvalidCapability, i);
         }
 
@@ -1293,24 +1293,28 @@ static exception_t performVSpaceBatchedMap(vspace_root_t *vspaceRoot, asid_t asi
         lookupPTSlot_ret_t pt_ret = lookupPTSlot(vspaceRoot, vaddr);
         if (frame_asid != asidInvalid) {
             if (unlikely(frame_asid != asid)) {
+                userError("VSpace MapBatched: Attempting to remap a frame that does not belong to the passed address space.");
                 return batchedVSpaceError(seL4_InvalidCapability, i);
             }
             if (unlikely(cap_frame_cap_get_capFMappedAddress(frameCap) != vaddr)) {
-                userError("VSpace MapBatched: Frame's ASID does not match VSpace ASID.")
+                userError("VSpace MapBatched: Attempting to map frame into multiple addresses.");
                 return batchedVSpaceError(seL4_InvalidArgument, i);
             }
         } else if (unlikely(vaddr + BIT(pageBitsForSize(frameSize)) - 1 > USER_TOP)) {
+            userError("VSpace MapBatched: Virtual address range exceeds USER_TOP.");
             current_lookup_fault = lookup_fault_missing_capability_new(pt_ret.ptBitsLeft);
             current_syscall_error.type = (i << 8) | seL4_FailedLookup;
             current_syscall_error.failedLookupWasSource = false;
             return EXCEPTION_SYSCALL_ERROR;
         }
         if (unlikely(!checkVPAlignment(frameSize, vaddr))) {
+            userError("VSpace MapBatched: Virtual address is not aligned to the frame size.");
             return batchedVSpaceError(seL4_AlignmentError, i);
         }
 
         
         if (unlikely(pt_ret.ptBitsLeft != pageBitsForSize(frameSize))) {
+            userError("VSpace MapBatched: No page table for the given virtual address.");
             return batchedVSpaceError(seL4_FailedLookup, i);
         }
 
@@ -1346,17 +1350,20 @@ static exception_t performVSpaceBatchedUnmap(asid_t asid, word_t count, word_t *
         cptr_t frameCptr = getSyscallArg(offset + i, buffer);
         lookupSlot_raw_ret_t lu_ret = lookupSlot(NODE_STATE(ksCurThread), frameCptr);
         if (unlikely(lu_ret.status != EXCEPTION_NONE)) {
+            userError("VSpace UnmapBatched: Frame cap lookup failed.");
             return batchedVSpaceError(seL4_FailedLookup, i);
         }
 
         cte_t *frameSlot = lu_ret.slot;
         cap_t frameCap = frameSlot->cap;
         if (unlikely(cap_get_capType(frameCap) != cap_frame_cap)) {
+            userError("VSpace UnmapBatched: Cap is not a frame cap.");
             return batchedVSpaceError(seL4_InvalidCapability, i);
         }
 
         asid_t frame_asid = cap_frame_cap_get_capFMappedASID(frameCap);
         if (unlikely(frame_asid != asidInvalid && frame_asid != asid)) {
+            userError("VSpace UnmapBatched: Frame does not belong to the passed address space.");
             return batchedVSpaceError(seL4_InvalidCapability, i);
         }
 
