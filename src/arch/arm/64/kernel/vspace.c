@@ -1256,10 +1256,11 @@ static inline bool_t CONST checkVPAlignment(vm_page_size_t sz, word_t w)
     return (w & MASK(pageBitsForSize(sz))) == 0;
 }
 
-// whenever there is an error, I bitpack index..error in return.
 static exception_t batchedVSpaceError(syscall_error_type_t error, word_t index)
 {
-    current_syscall_error.type = (index << 8) | error;
+    current_syscall_error.type = error;
+    current_syscall_error.invalidArgumentNumber = index;
+    current_syscall_error.invalidCapNumber = index;
     return EXCEPTION_SYSCALL_ERROR;
 }
 
@@ -1276,7 +1277,7 @@ static exception_t performVSpaceBatchedMap(vspace_root_t *vspaceRoot, asid_t asi
         lookupSlot_raw_ret_t lu_ret = lookupSlot(NODE_STATE(ksCurThread), frameCptr);
         if (unlikely(lu_ret.status != EXCEPTION_NONE)) {
             userError("VSpace MapBatched: Frame cap lookup failed.");
-            return batchedVSpaceError(seL4_FailedLookup, i);
+            return batchedVSpaceError(seL4_InvalidCapability, i);
         }
         cte_t *frameSlot = lu_ret.slot;
         cap_t frameCap = frameSlot->cap;
@@ -1302,20 +1303,17 @@ static exception_t performVSpaceBatchedMap(vspace_root_t *vspaceRoot, asid_t asi
             }
         } else if (unlikely(vaddr + BIT(pageBitsForSize(frameSize)) - 1 > USER_TOP)) {
             userError("VSpace MapBatched: Virtual address range exceeds USER_TOP.");
-            current_lookup_fault = lookup_fault_missing_capability_new(pt_ret.ptBitsLeft);
-            current_syscall_error.type = (i << 8) | seL4_FailedLookup;
-            current_syscall_error.failedLookupWasSource = false;
-            return EXCEPTION_SYSCALL_ERROR;
+            return batchedVSpaceError(seL4_InvalidArgument, i);
         }
         if (unlikely(!checkVPAlignment(frameSize, vaddr))) {
             userError("VSpace MapBatched: Virtual address is not aligned to the frame size.");
-            return batchedVSpaceError(seL4_AlignmentError, i);
+            return batchedVSpaceError(seL4_InvalidArgument, i);
         }
 
         
         if (unlikely(pt_ret.ptBitsLeft != pageBitsForSize(frameSize))) {
             userError("VSpace MapBatched: No page table for the given virtual address.");
-            return batchedVSpaceError(seL4_FailedLookup, i);
+            return batchedVSpaceError(seL4_InvalidArgument, i);
         }
 
         frameCap = cap_frame_cap_set_capFMappedASID(frameCap, asid);
@@ -1340,6 +1338,8 @@ static exception_t performVSpaceBatchedMap(vspace_root_t *vspaceRoot, asid_t asi
             invalidateTLBByASIDVA(asid, cap_frame_cap_get_capFMappedAddress(frameCap));
         }
     }
+
+    setThreadState(NODE_STATE(ksCurThread), ThreadState_Restart);
     return EXCEPTION_NONE;
 }
 
@@ -1351,7 +1351,7 @@ static exception_t performVSpaceBatchedUnmap(asid_t asid, word_t count, word_t *
         lookupSlot_raw_ret_t lu_ret = lookupSlot(NODE_STATE(ksCurThread), frameCptr);
         if (unlikely(lu_ret.status != EXCEPTION_NONE)) {
             userError("VSpace UnmapBatched: Frame cap lookup failed.");
-            return batchedVSpaceError(seL4_FailedLookup, i);
+            return batchedVSpaceError(seL4_InvalidCapability, i);
         }
 
         cte_t *frameSlot = lu_ret.slot;
@@ -1381,6 +1381,8 @@ static exception_t performVSpaceBatchedUnmap(asid_t asid, word_t count, word_t *
         slotCap = cap_frame_cap_set_capFMappedASID(slotCap, asidInvalid);
         frameSlot->cap = slotCap;
     }
+
+    setThreadState(NODE_STATE(ksCurThread), ThreadState_Restart);
     return EXCEPTION_NONE;
 }
 
@@ -1687,7 +1689,9 @@ static exception_t decodeARMVSpaceRootInvocation(word_t invLabel, word_t length,
         find_ret = findVSpaceForASID(asid);
         if (unlikely(find_ret.status != EXCEPTION_NONE)) {
             userError("VSpace Batched: No VSpace for ASID.");
-            return batchedVSpaceError(seL4_FailedLookup, 0);
+            current_syscall_error.type = seL4_FailedLookup;
+            current_syscall_error.failedLookupWasSource = false;
+            return EXCEPTION_SYSCALL_ERROR;
         }
 
         if (unlikely(find_ret.vspace_root != vspaceRoot)) {

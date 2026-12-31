@@ -230,18 +230,12 @@ typedef struct seL4_ARM_BatchedMapping_ {
     seL4_Word vaddr;
 } seL4_ARM_BatchedMapping;
 
-/**
- * Currently these return a bit-packed error. The 8 least significant bits contain error message
- * and next 8 least significant bits contain index of fault 0 indexed.
- */
 LIBSEL4_INLINE_FUNC seL4_Error seL4_ARM_VSpace_Map_Batched(seL4_ARM_VSpace _service,
         seL4_Word count,
         const seL4_ARM_BatchedMapping *mappings,
         seL4_CapRights_t rights,
         seL4_ARM_VMAttributes attr)
 {
-    seL4_Error result;
-
     if (count > seL4_MaxBatchedMap) {
         return seL4_RangeError;
     }
@@ -257,20 +251,13 @@ LIBSEL4_INLINE_FUNC seL4_Error seL4_ARM_VSpace_Map_Batched(seL4_ARM_VSpace _serv
     seL4_MessageInfo_t tag = seL4_MessageInfo_new(ARMVSpaceMapBatched, 0, 0, 3 + 2 * count);
     seL4_MessageInfo_t output_tag = seL4_Call(_service, tag);
 
-    return (int) seL4_MessageInfo_get_label(output_tag);
+    return seL4_MessageInfo_get_label(output_tag);
 }
 
-/**
- * Currently these return a bit-packed error. The 8 least significant bits contain error message
- * and next 8 least significant bits contain index of fault 0 indexed.
- * TODO: cannot bit-pack, need to put result into mr instead...
- */
 LIBSEL4_INLINE_FUNC seL4_Error seL4_ARM_VSpace_Unmap_Batched(seL4_ARM_VSpace _service,
         seL4_Word count,
         const seL4_CPtr *frames)
 {
-    seL4_Error result;
-
     if (count > seL4_MaxBatchedUnmap) {
         return seL4_RangeError;
     }
@@ -283,5 +270,5 @@ LIBSEL4_INLINE_FUNC seL4_Error seL4_ARM_VSpace_Unmap_Batched(seL4_ARM_VSpace _se
     seL4_MessageInfo_t tag = seL4_MessageInfo_new(ARMVSpaceUnmapBatched, 0, 0, 1 + count);
     seL4_MessageInfo_t output_tag = seL4_Call(_service, tag);
 
-    return (int) seL4_MessageInfo_get_label(output_tag);
+    return seL4_MessageInfo_get_label(output_tag);
 }
