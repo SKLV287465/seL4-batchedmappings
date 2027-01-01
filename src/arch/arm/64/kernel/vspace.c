@@ -1858,6 +1858,7 @@ exception_t decodeARMMMUInvocation(word_t invLabel, word_t length, cptr_t cptr,
     }
 }
 
+#if defined(CONFIG_KERNEL_MCS) && defined(CONFIG_FASTPATH)
 // TODO: do the frame mapping in the kernel.
 // Will first create the interface.
 exception_t fastpath_map_frame(void) {
@@ -1955,6 +1956,7 @@ exception_t fastpath_map_frame(void) {
 
     return performPageInvocationMap(asid, cap, ctSlot, pte, lu_ret.ptSlot);
 }
+#endif /* CONFIG_KERNEL_MCS && CONFIG_FASTPATH */
 
 #ifdef CONFIG_DEBUG_BUILD
 void kernelPrefetchAbort(word_t pc) VISIBLE;

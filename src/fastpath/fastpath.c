@@ -550,6 +550,7 @@ void NORETURN fastpath_reply_recv(word_t cptr, word_t msgInfo)
 #endif
 }
 
+#if defined(CONFIG_KERNEL_MCS) && defined(CONFIG_FASTPATH) && defined(CONFIG_ARCH_AARCH64)
 void NORETURN fastpath_map_reply_recv(word_t cptr, word_t msgInfo, word_t reply) {
     if (unlikely(fastpath_map_frame() != EXCEPTION_NONE)) {
         tcb_t *thread = NODE_STATE(ksCurThread);
@@ -562,6 +563,7 @@ void NORETURN fastpath_map_reply_recv(word_t cptr, word_t msgInfo, word_t reply)
     }
     fastpath_reply_recv(cptr, msgInfo, reply);
 }
+#endif /* CONFIG_KERNEL_MCS && CONFIG_FASTPATH && CONFIG_ARCH_AARCH64 */
 
 #ifdef CONFIG_SIGNAL_FASTPATH
 #ifdef CONFIG_ARCH_ARM

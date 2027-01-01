@@ -33,7 +33,6 @@
             <syscall name="Wait"      />
             <syscall name="NBWait"    />
             <syscall name="Yield"     />
-            <syscall name="MapReplyRecv" />
         </config>
     </api-mcs>
     <!-- Syscalls on the unknown syscall path. These definitions will be wrapped in #if condition -->
@@ -103,6 +102,16 @@
         <config>
             <condition><config var="CONFIG_SET_TLS_BASE_SELF"/></condition>
             <syscall name="SetTLSBase"/>
+        </config>
+        <config>
+            <condition>
+                <and>
+                    <config var="CONFIG_KERNEL_MCS"/>
+                    <config var="CONFIG_FASTPATH"/>
+                    <config var="CONFIG_ARCH_AARCH64"/>
+                </and>
+            </condition>
+            <syscall name="MapReplyRecv"/>
         </config>
     </debug>
 </syscalls>

@@ -174,6 +174,7 @@ static inline void arm_sys_send_recv(seL4_Word sys, seL4_Word dest, seL4_Word *o
     *in_out_mr3 = msg3;
 }
 
+#if defined(CONFIG_KERNEL_MCS) && defined(CONFIG_FASTPATH)
 static inline void arm_sys_map_reply_recv(seL4_Word sys, seL4_Word src, seL4_Word *out_badge, seL4_Word info_arg,
                                                seL4_Word *out_info, seL4_Word *in_out_mr0, seL4_Word *in_out_mr1,
                                                seL4_Word *in_out_mr2, seL4_Word *in_out_mr3, seL4_Word reply,
@@ -216,6 +217,7 @@ static inline void arm_sys_map_reply_recv(seL4_Word sys, seL4_Word src, seL4_Wor
     *in_out_mr2 = msg2;
     *in_out_mr3 = msg3;
 }
+#endif /* CONFIG_KERNEL_MCS && CONFIG_FASTPATH */
 
 #ifdef CONFIG_KERNEL_MCS
 static inline void arm_sys_nbsend_recv(seL4_Word sys, seL4_Word dest, seL4_Word src, seL4_Word *out_badge,

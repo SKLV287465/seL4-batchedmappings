@@ -263,6 +263,7 @@ LIBSEL4_INLINE_FUNC seL4_MessageInfo_t seL4_ReplyRecv(seL4_CPtr src, seL4_Messag
     return info;
 }
 
+#if defined(CONFIG_KERNEL_MCS) && defined(CONFIG_FASTPATH) && defined(CONFIG_ARCH_AARCH64)
 LIBSEL4_INLINE_FUNC seL4_MessageInfo_t seL4_ARM_Page_MapReplyRecv(seL4_ARM_Page frame, seL4_CPtr vspace,
                                                                   seL4_Word vaddr, seL4_CapRights_t rights,
                                                                   seL4_ARM_VMAttributes attr, seL4_CPtr src,
@@ -299,6 +300,7 @@ LIBSEL4_INLINE_FUNC seL4_MessageInfo_t seL4_ARM_Page_MapReplyRecv(seL4_ARM_Page 
 
     return info;
 }
+#endif /* CONFIG_KERNEL_MCS && CONFIG_FASTPATH && CONFIG_ARCH_AARCH64 */
 
 #ifdef CONFIG_KERNEL_MCS
 LIBSEL4_INLINE_FUNC seL4_MessageInfo_t seL4_ReplyRecvWithMRs(seL4_CPtr src, seL4_MessageInfo_t msgInfo,
