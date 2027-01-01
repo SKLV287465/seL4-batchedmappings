@@ -1893,25 +1893,29 @@ exception_t fastpath_map_frame(void) {
     /* asid + vspace root (replaces the extra-cap lookup) */
     cap_t vspaceRootCap = lookup_fp(cnode_cap, vspace_cptr);
     if (unlikely(!isValidNativeRoot(vspaceRootCap))) {
-        userError("MapReplyRecv: Could not resolve the vspace cptr");
-        current_lookup_fault = lookup_fault_invalid_root_new();
-        current_syscall_error.type = seL4_FailedLookup;
-        current_syscall_error.failedLookupWasSource = false;
+        userError("MapReplyRecv: Invalid vspace cptr");
+        current_syscall_error.type = seL4_InvalidCapability;
+        current_syscall_error.invalidCapNumber = 1;
         return EXCEPTION_SYSCALL_ERROR;
     }
     vspace_root_t *vspaceRoot = VSPACE_PTR(cap_vspace_cap_get_capVSBasePtr(vspaceRootCap));
     asid_t asid = cap_vspace_cap_get_capVSMappedASID(vspaceRootCap);
     findVSpaceForASID_ret_t find_ret = findVSpaceForASID(asid);
-    if (unlikely(find_ret.status != EXCEPTION_NONE || find_ret.vspace_root != vspaceRoot)) {
+    if (unlikely(find_ret.status != EXCEPTION_NONE)) {
+        /* current_lookup_fault has been set by findVSpaceForASID */
         current_syscall_error.type = seL4_FailedLookup;
         current_syscall_error.failedLookupWasSource = false;
+        return EXCEPTION_SYSCALL_ERROR;
+    }
+    if (unlikely(find_ret.vspace_root != vspaceRoot)) {
+        current_syscall_error.type = seL4_InvalidCapability;
+        current_syscall_error.invalidCapNumber = 1;
         return EXCEPTION_SYSCALL_ERROR;
     }
 
     vm_page_size_t frameSize = cap_frame_cap_get_capFSize(cap);
     if (unlikely(!checkVPAlignment(frameSize, vaddr))) {
-        current_syscall_error.type = seL4_InvalidCapability;
-        current_syscall_error.invalidCapNumber = 1;
+        current_syscall_error.type = seL4_AlignmentError;
         return EXCEPTION_SYSCALL_ERROR;
     }
 
