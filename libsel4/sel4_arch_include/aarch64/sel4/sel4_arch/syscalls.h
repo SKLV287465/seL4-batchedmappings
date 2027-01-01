@@ -175,11 +175,12 @@ static inline void arm_sys_send_recv(seL4_Word sys, seL4_Word dest, seL4_Word *o
     *in_out_mr3 = msg3;
 }
 
+#if defined(CONFIG_KERNEL_MCS) && defined(CONFIG_FASTPATH)
 static inline void arm_sys_map_reply_recv(seL4_Word sys, seL4_Word src, seL4_Word *out_badge, seL4_Word info_arg,
                                                seL4_Word *out_info, seL4_Word *in_out_mr0, seL4_Word *in_out_mr1,
                                                seL4_Word *in_out_mr2, seL4_Word *in_out_mr3, seL4_Word reply,
                                                seL4_Word frame, seL4_Word vspace, seL4_Word vaddr, seL4_Word rights,
-                                               seL4_Word attr)
+                                               seL4_Word attr, seL4_Word *out_map_error)
 {
     register seL4_Word src_and_badge asm("x0") = src;
     register seL4_Word info asm("x1") = info_arg;
@@ -199,12 +200,15 @@ static inline void arm_sys_map_reply_recv(seL4_Word sys, seL4_Word src, seL4_Wor
     register seL4_Word rights_reg asm("x11") = rights;
     register seL4_Word attr_reg asm("x12") = attr;
 
+    /* Error when map fails */
+    register seL4_Word map_error asm("x13") = 0;
+
     /* Perform the system call. */
     register seL4_Word scno asm("x7") = sys;
     asm volatile(
         "svc #0"
         : "+r"(msg0), "+r"(msg1), "+r"(msg2), "+r"(msg3),
-        "+r"(src_and_badge), "+r"(info)
+        "+r"(src_and_badge), "+r"(info), "+r"(map_error)
         : "r"(scno), "r"(reply_reg), "r"(frame_reg), "r"(vspace_reg), "r"(vaddr_reg), "r"(rights_reg),
         "r"(attr_reg)
         : "memory"
@@ -216,7 +220,9 @@ static inline void arm_sys_map_reply_recv(seL4_Word sys, seL4_Word src, seL4_Wor
     *in_out_mr1 = msg1;
     *in_out_mr2 = msg2;
     *in_out_mr3 = msg3;
+    *out_map_error = map_error;
 }
+#endif /* CONFIG_KERNEL_MCS && CONFIG_FASTPATH */
 
 #ifdef CONFIG_KERNEL_MCS
 static inline void arm_sys_nbsend_recv(seL4_Word sys, seL4_Word dest, seL4_Word src, seL4_Word *out_badge,

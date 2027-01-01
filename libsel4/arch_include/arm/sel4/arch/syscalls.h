@@ -263,11 +263,30 @@ LIBSEL4_INLINE_FUNC seL4_MessageInfo_t seL4_ReplyRecv(seL4_CPtr src, seL4_Messag
     return info;
 }
 
+#if defined(CONFIG_KERNEL_MCS) && defined(CONFIG_FASTPATH) && defined(CONFIG_ARCH_AARCH64)
+/* Outcome of the map performed by seL4_ARM_Page_MapReplyRecv. */
+typedef struct {
+    /* seL4_NoError if the frame was mapped. */
+    seL4_Error error;
+    /* seL4_InvalidCapability: number of the invalid cap (0: frame, 1: vspace).
+     * seL4_InvalidArgument: number of the invalid argument (0: vaddr).
+     * seL4_FailedLookup: address bits left at the missing page table, as returned by
+     *                    seL4_MappingFailedLookupLevel(), or 0 if no page table was missing.
+     * Otherwise 0. */
+    seL4_Word detail;
+} seL4_ARM_MapResult_t;
+
+/* Map a frame, then perform a seL4_ReplyRecv. result must not be NULL.
+ *
+ * If result->error is not seL4_NoError, the map failed and nothing was sent or received. msgInfo is
+ * returned unchanged and sender is not written. MR2 is overwritten with result->detail, so that
+ * seL4_MappingFailedLookupLevel() works after a seL4_FailedLookup; a reply of three or more words
+ * must set MR2 again before retrying. The other message registers are left intact. */
 LIBSEL4_INLINE_FUNC seL4_MessageInfo_t seL4_ARM_Page_MapReplyRecv(seL4_ARM_Page frame, seL4_CPtr vspace,
                                                                   seL4_Word vaddr, seL4_CapRights_t rights,
                                                                   seL4_ARM_VMAttributes attr, seL4_CPtr src,
                                                                   seL4_MessageInfo_t msgInfo, seL4_Word *sender,
-                                                                  seL4_CPtr reply)
+                                                                  seL4_CPtr reply, seL4_ARM_MapResult_t *result)
 {
     seL4_MessageInfo_t info;
     seL4_Word badge;
@@ -275,6 +294,7 @@ LIBSEL4_INLINE_FUNC seL4_MessageInfo_t seL4_ARM_Page_MapReplyRecv(seL4_ARM_Page 
     seL4_Word msg1;
     seL4_Word msg2;
     seL4_Word msg3;
+    seL4_Word map_error;
 
     /* Load beginning of the message into registers. */
     msg0 = seL4_GetMR(0);
@@ -282,9 +302,19 @@ LIBSEL4_INLINE_FUNC seL4_MessageInfo_t seL4_ARM_Page_MapReplyRecv(seL4_ARM_Page 
     msg2 = seL4_GetMR(2);
     msg3 = seL4_GetMR(3);
 
-    // Note: so this calls the syscall?
     arm_sys_map_reply_recv(seL4_SysMapReplyRecv, src, &badge, msgInfo.words[0], &info.words[0],
-                           &msg0, &msg1, &msg2, &msg3, reply, frame, vspace, vaddr, rights.words[0], attr);
+                           &msg0, &msg1, &msg2, &msg3, reply, frame, vspace, vaddr, rights.words[0], attr,
+                           &map_error);
+
+    result->error = (seL4_Error) map_error;
+    result->detail = 0;
+    if (map_error != seL4_NoError) {
+        /* Nothing was sent or received. The kernel put the detail in MR2; the other message
+         * registers still hold the reply. */
+        seL4_SetMR(2, msg2);
+        result->detail = msg2;
+        return msgInfo;
+    }
 
     /* Write the message back out to memory. */
     seL4_SetMR(0, msg0);
@@ -299,6 +329,7 @@ LIBSEL4_INLINE_FUNC seL4_MessageInfo_t seL4_ARM_Page_MapReplyRecv(seL4_ARM_Page 
 
     return info;
 }
+#endif /* CONFIG_KERNEL_MCS && CONFIG_FASTPATH && CONFIG_ARCH_AARCH64 */
 
 #ifdef CONFIG_KERNEL_MCS
 LIBSEL4_INLINE_FUNC seL4_MessageInfo_t seL4_ReplyRecvWithMRs(seL4_CPtr src, seL4_MessageInfo_t msgInfo,

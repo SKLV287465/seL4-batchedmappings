@@ -131,6 +131,17 @@ void VISIBLE c_handle_syscall(word_t cptr, word_t msgInfo, syscall_t syscall)
     ksKernelEntry.is_fastpath = 0;
 #endif /* DEBUG */
 
+#if defined(CONFIG_KERNEL_MCS) && defined(CONFIG_FASTPATH) && defined(CONFIG_ARCH_AARCH64)
+    /* MapReplyRecv has no slowpath, so it must be handled before slowpath() */
+    if (syscall == SysMapReplyRecv) {
+#ifdef TRACK_KERNEL_ENTRIES
+        ksKernelEntry.is_fastpath = 1;
+#endif /* TRACK_KERNEL_ENTRIES */
+        fastpath_map_reply_recv(cptr, msgInfo, getRegister(NODE_STATE(ksCurThread), replyRegister));
+        UNREACHABLE();
+    }
+#endif /* CONFIG_KERNEL_MCS && CONFIG_FASTPATH && CONFIG_ARCH_AARCH64 */
+
     slowpath(syscall);
     UNREACHABLE();
 }
@@ -189,20 +200,6 @@ void VISIBLE c_handle_fastpath_reply_recv(word_t cptr, word_t msgInfo)
 #else
     fastpath_reply_recv(cptr, msgInfo);
 #endif
-    UNREACHABLE();
-}
-
-void VISIBLE c_handle_fastpath_map_reply_recv(word_t cptr, word_t msgInfo, word_t reply)
-{
-    NODE_LOCK_SYS;
-
-    c_entry_hook();
-#ifdef TRACK_KERNEL_ENTRIES
-    benchmark_debug_syscall_start(cptr, msgInfo, SysMapReplyRecv);
-    ksKernelEntry.is_fastpath = 1;  
-#endif /* DEBUG */
-
-    fastpath_map_reply_recv(cptr, msgInfo, reply);
     UNREACHABLE();
 }
 

@@ -550,16 +550,39 @@ void NORETURN fastpath_reply_recv(word_t cptr, word_t msgInfo)
 #endif
 }
 
-void NORETURN fastpath_map_reply_recv(word_t cptr, word_t msgInfo, word_t reply) {
-    // do the mapping first. maybe i can reoute the decode arm pageinvocation thing...
-    if (unlikely(!fastpath_map_frame())) {
-        // don't bother with the slowpath, just return to userland with the error.
-        // do stuff to return to userland with error.
-        // TODO: return to userland with error.
-        slowpath(42); // just fail idk
+#if defined(CONFIG_KERNEL_MCS) && defined(CONFIG_FASTPATH) && defined(CONFIG_ARCH_AARCH64)
+static inline word_t map_error_detail(void)
+{
+    switch (current_syscall_error.type) {
+    case seL4_InvalidArgument:
+        return current_syscall_error.invalidArgumentNumber;
+    case seL4_InvalidCapability:
+        return current_syscall_error.invalidCapNumber;
+    case seL4_FailedLookup:
+        if (lookup_fault_get_lufType(current_lookup_fault) == lookup_fault_missing_capability) {
+            return lookup_fault_missing_capability_get_bitsLeft(current_lookup_fault);
+        }
+        return 0;
+    default:
+        return 0;
+    }
+}
+
+void NORETURN fastpath_map_reply_recv(word_t cptr, word_t msgInfo, word_t reply)
+{
+    if (unlikely(fastpath_map_frame() != EXCEPTION_NONE)) {
+        tcb_t *thread = NODE_STATE(ksCurThread);
+
+        /* Error is in X13, the detail goes in MR2 so the message should be recreated on failure. */
+        setRegister(thread, X13, current_syscall_error.type);
+        setRegister(thread, msgRegisters[2], map_error_detail());
+
+        restore_user_context();
+        UNREACHABLE();
     }
     fastpath_reply_recv(cptr, msgInfo, reply);
 }
+#endif /* CONFIG_KERNEL_MCS && CONFIG_FASTPATH && CONFIG_ARCH_AARCH64 */
 
 #ifdef CONFIG_SIGNAL_FASTPATH
 #ifdef CONFIG_ARCH_ARM
