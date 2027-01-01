@@ -551,12 +551,31 @@ void NORETURN fastpath_reply_recv(word_t cptr, word_t msgInfo)
 }
 
 #if defined(CONFIG_KERNEL_MCS) && defined(CONFIG_FASTPATH) && defined(CONFIG_ARCH_AARCH64)
-void NORETURN fastpath_map_reply_recv(word_t cptr, word_t msgInfo, word_t reply) {
+static inline word_t map_error_detail(void)
+{
+    switch (current_syscall_error.type) {
+    case seL4_InvalidArgument:
+        return current_syscall_error.invalidArgumentNumber;
+    case seL4_InvalidCapability:
+        return current_syscall_error.invalidCapNumber;
+    case seL4_FailedLookup:
+        if (lookup_fault_get_lufType(current_lookup_fault) == lookup_fault_missing_capability) {
+            return lookup_fault_missing_capability_get_bitsLeft(current_lookup_fault);
+        }
+        return 0;
+    default:
+        return 0;
+    }
+}
+
+void NORETURN fastpath_map_reply_recv(word_t cptr, word_t msgInfo, word_t reply)
+{
     if (unlikely(fastpath_map_frame() != EXCEPTION_NONE)) {
         tcb_t *thread = NODE_STATE(ksCurThread);
 
+        /* Error is in X13, the detail goes in MR2 so the message should be recreated on failure. */
         setRegister(thread, X13, current_syscall_error.type);
-        replyFromKernel_error(thread);
+        setRegister(thread, msgRegisters[2], map_error_detail());
 
         restore_user_context();
         UNREACHABLE();
